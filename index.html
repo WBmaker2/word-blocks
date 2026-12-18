@@ -1,0 +1,936 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fff6e7" />
+    <meta name="description" content="이웃한 한글 음절 블록을 이어 낱말을 만들면 팡 터지는 어휘 퍼즐 게임, 낱말 블록 팡팡." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23fff6e7'/%3E%3Crect x='13' y='13' width='17' height='17' rx='5' fill='%23ff8f84'/%3E%3Crect x='34' y='13' width='17' height='17' rx='5' fill='%23ffd166'/%3E%3Crect x='13' y='34' width='17' height='17' rx='5' fill='%237cc6ff'/%3E%3Crect x='34' y='34' width='17' height='17' rx='5' fill='%23c2a6ff'/%3E%3Ccircle cx='21.5' cy='21.5' r='3' fill='%232b2147'/%3E%3Ccircle cx='42.5' cy='42.5' r='3' fill='%232b2147'/%3E%3C/svg%3E" />
+    <title>낱말 블록 팡팡 — Word Blocks Pop!</title>
+    <style>
+      :root {
+        --ink: #2b2147;
+        --ink-soft: #5d5479;
+        --ink-dim: #8d84a8;
+        --paper: #fff6e7;
+        --card: rgba(255, 251, 244, 0.92);
+        --card-border: rgba(43, 33, 71, 0.1);
+        --plum: #332a55;
+        --plum-deep: #241c40;
+        --coral: #ff7d8a;
+        --coral-deep: #e04a6c;
+        --sunny: #ffd166;
+        --mint: #38cfae;
+        --mint-deep: #0d8f74;
+        --sky: #3b8eff;
+        --font: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, -apple-system, sans-serif;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--font);
+        overflow: hidden;
+        overscroll-behavior: none;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      body {
+        position: fixed;
+        inset: 0;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+      }
+
+      #game {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+
+      button { font: inherit; color: inherit; }
+      [hidden] { display: none !important; }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      /* ---------- HUD ---------- */
+      .hud {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        pointer-events: none;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.25s ease, visibility 0.25s;
+      }
+      body[data-scene="playing"] .hud,
+      body[data-scene="paused"] .hud {
+        opacity: 1;
+        visibility: visible;
+      }
+
+      .hud-top {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 12;
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: start;
+        gap: 10px;
+        padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
+      }
+
+      .hud-card {
+        background: var(--card);
+        border: 1px solid var(--card-border);
+        border-radius: 18px;
+        padding: 8px 15px 9px;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 8px 24px rgba(64, 44, 96, 0.13);
+        color: var(--ink);
+      }
+      .score-card { justify-self: start; min-width: 122px; }
+      .timer-card { justify-self: center; align-items: center; text-align: center; min-width: 158px; }
+      .score-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+      .combo-pill {
+        background: #ffe3a1;
+        color: #7a4b00;
+        border-radius: 999px;
+        padding: 2px 7px;
+        font-size: 11px;
+        font-weight: 900;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .hud-label {
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        color: var(--ink-dim);
+        font-weight: 800;
+      }
+      .hud-card strong {
+        font-size: clamp(23px, 4.4vw, 31px);
+        line-height: 1.08;
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+      }
+      .hud-sub {
+        font-size: 11.5px;
+        color: var(--ink-soft);
+        font-weight: 700;
+        margin-top: 1px;
+        white-space: nowrap;
+        max-width: 200px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .theme-chip { color: #b46700; }
+
+      .timer-track {
+        width: 100%;
+        height: 7px;
+        border-radius: 999px;
+        background: rgba(43, 33, 71, 0.1);
+        overflow: hidden;
+        margin: 3px 0 5px;
+      }
+      .timer-fill {
+        height: 100%;
+        width: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #ff9a8c, #ff6f8d);
+        transform-origin: left center;
+        transform: scaleX(1);
+      }
+      .timer-card.low { border-color: rgba(255, 107, 107, 0.55); animation: low-pulse 0.9s ease-in-out infinite; }
+      .timer-card.low strong, .timer-card.low .timer-fill { color: #e03c5c; }
+      .timer-card.low .timer-fill { background: linear-gradient(90deg, #ff5d7d, #ff3b63); }
+      @keyframes low-pulse {
+        0%, 100% { box-shadow: 0 8px 24px rgba(64, 44, 96, 0.13), 0 0 0 0 rgba(255, 90, 110, 0); }
+        50% { box-shadow: 8px 24px 24px rgba(64, 44, 96, 0.13), 0 0 20px 3px rgba(255, 90, 110, 0.3); }
+      }
+
+      .hud-actions { justify-self: end; display: flex; gap: 8px; pointer-events: auto; }
+      .icon-btn {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        border: 1px solid var(--card-border);
+        background: var(--card);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        pointer-events: auto;
+        box-shadow: 0 8px 24px rgba(64, 44, 96, 0.13);
+        transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      }
+      .icon-btn:hover { background: #fffdf9; border-color: rgba(43, 33, 71, 0.2); }
+      .icon-btn:active { transform: scale(0.94); }
+      .icon-btn svg { width: 21px; height: 21px; display: block; }
+      .icon-btn:focus-visible, .btn:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
+
+      /* ---------- Play area ---------- */
+      .play-area {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template-areas: "top" "board" "controls";
+        grid-template-columns: min(91vw, 56vh, 452px);
+        grid-template-rows: auto auto auto;
+        align-content: center;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+        padding: calc(96px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));
+        pointer-events: none;
+      }
+      .play-top { grid-area: top; width: 100%; pointer-events: none; display: flex; justify-content: center; }
+      .word-bar {
+        width: 100%;
+        min-height: 46px;
+        padding: 6px 14px;
+        border-radius: 16px;
+        background: rgba(255, 251, 244, 0.94);
+        border: 2px solid rgba(43, 33, 71, 0.08);
+        box-shadow: 0 6px 18px rgba(64, 44, 96, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+      }
+      .word-text {
+        font-size: clamp(19px, 4.8vw, 25px);
+        font-weight: 900;
+        letter-spacing: 0.1em;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .word-bar.placeholder .word-text { color: var(--ink-dim); font-size: clamp(13px, 3.4vw, 15px); font-weight: 700; letter-spacing: 0; }
+      .word-bar.valid { border-color: rgba(56, 207, 174, 0.75); background: #f2fff9; }
+      .word-bar.valid .word-text { color: #0b7d65; }
+      .word-bar.error { border-color: rgba(255, 107, 125, 0.8); background: #fff3f4; animation: bar-shake 0.3s ease; }
+      .word-bar.error .word-text { color: #d43a58; letter-spacing: 0.02em; font-size: clamp(14px, 3.6vw, 16px); }
+      @keyframes bar-shake {
+        0%, 100% { transform: translateX(0); }
+        25% { transform: translateX(-5px); }
+        75% { transform: translateX(5px); }
+      }
+      .word-score {
+        font-size: 13px;
+        font-weight: 900;
+        color: #6d4200;
+        background: #ffe3a1;
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .board-slot {
+        grid-area: board;
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        pointer-events: auto;
+        touch-action: none;
+        position: relative;
+        outline: none;
+        border-radius: 28px;
+        cursor: pointer;
+      }
+      .board-slot:focus-visible { outline: 3px solid var(--sky); outline-offset: 4px; }
+
+      .play-controls { grid-area: controls; display: flex; gap: 10px; pointer-events: auto; justify-content: center; }
+      .tool-btn {
+        position: relative;
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-height: 48px;
+        padding: 0 16px;
+        border-radius: 999px;
+        border: 1.5px solid rgba(43, 33, 71, 0.12);
+        background: rgba(255, 251, 244, 0.92);
+        color: var(--ink);
+        font-size: 14.5px;
+        font-weight: 800;
+        cursor: pointer;
+        box-shadow: 0 6px 16px rgba(64, 44, 96, 0.12);
+        transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .tool-btn:hover:not(:disabled) { background: #fffdf9; border-color: rgba(43, 33, 71, 0.24); }
+      .tool-btn:active:not(:disabled) { transform: scale(0.96); }
+      .tool-btn:disabled { opacity: 0.4; cursor: default; }
+      .tool-btn:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
+      .tool-btn svg { width: 18px; height: 18px; display: block; }
+      .tool-count {
+        display: inline-grid;
+        place-items: center;
+        min-width: 22px;
+        height: 22px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: #ffe3a1;
+        color: #6d4200;
+        font-size: 12px;
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+      }
+      .tool-key {
+        font: 800 10px/1 var(--font);
+        color: rgba(43, 33, 71, 0.42);
+        background: transparent;
+        border: 1px solid rgba(43, 33, 71, 0.16);
+        border-radius: 5px;
+        padding: 2px 4px;
+      }
+
+      /* ---------- Overlays ---------- */
+      .overlay { position: fixed; inset: 0; z-index: 20; display: flex; }
+
+      .title-overlay {
+        align-items: flex-end;
+        justify-content: center;
+        padding: max(14px, env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+        background: linear-gradient(180deg, rgba(255, 246, 231, 0) 0%, rgba(255, 246, 231, 0) 31%, rgba(255, 246, 231, 0.34) 40%, rgba(255, 246, 231, 0.96) 51%, #fff6e7 100%);
+        overflow-y: auto;
+      }
+      .title-card { width: min(100%, 500px); padding-bottom: 2px; }
+
+      @media (min-width: 860px) and (min-height: 620px) {
+        .title-overlay {
+          align-items: center;
+          justify-content: flex-start;
+          padding-left: clamp(44px, 6.5vw, 112px);
+          padding-right: 24px;
+          background: linear-gradient(90deg, rgba(255, 246, 231, 0.97) 0%, rgba(255, 246, 231, 0.94) 34%, rgba(255, 246, 231, 0.28) 52%, rgba(255, 246, 231, 0) 66%);
+        }
+        .title-card { width: min(45vw, 500px); }
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 10px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        color: #c6335b;
+        background: rgba(255, 125, 138, 0.13);
+        border: 1px solid rgba(255, 125, 138, 0.3);
+        padding: 6px 12px;
+        border-radius: 999px;
+      }
+      .eyebrow::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--coral);
+        box-shadow: 0 0 8px rgba(255, 125, 138, 0.7);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(44px, 8.8vw, 74px);
+        line-height: 1.03;
+        font-weight: 900;
+        letter-spacing: -0.05em;
+        color: var(--ink);
+        text-shadow: 0 3px 0 rgba(255, 255, 255, 0.75);
+      }
+      h1 .pop {
+        display: inline-block;
+        color: var(--coral-deep);
+        transform: rotate(-2deg);
+        text-shadow: 0 3px 0 rgba(255, 255, 255, 0.75);
+      }
+      .tagline {
+        margin: 9px 0 18px;
+        font-size: clamp(16px, 2.2vw, 19px);
+        font-weight: 800;
+        color: #0d8f74;
+        letter-spacing: -0.01em;
+      }
+
+      .howto { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 9px; }
+      .howto li { display: flex; align-items: center; gap: 12px; }
+      .howto-icon {
+        flex: none;
+        width: 38px;
+        height: 38px;
+        border-radius: 12px;
+        background: #fffaf0;
+        border: 1px solid rgba(43, 33, 71, 0.1);
+        box-shadow: 0 2px 6px rgba(80, 60, 30, 0.08);
+        display: grid;
+        place-items: center;
+        color: var(--coral-deep);
+      }
+      .howto-icon svg { width: 19px; height: 19px; display: block; }
+      .howto li:nth-child(2) .howto-icon { color: #db7a00; }
+      .howto li:nth-child(3) .howto-icon { color: var(--mint-deep); }
+      .howto strong { display: block; font-size: 14.5px; font-weight: 800; color: var(--ink); line-height: 1.35; }
+      .howto .howto-sub { display: block; font-size: 12.5px; color: var(--ink-soft); font-weight: 600; margin-top: 1px; }
+
+      .progress-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; font-size: 13px; }
+      .progress-label { color: var(--ink-dim); font-weight: 800; letter-spacing: 0.03em; }
+      #title-best { color: #b46700; font-weight: 900; font-size: 15px; font-variant-numeric: tabular-nums; }
+      .progress-sub { color: var(--ink-soft); font-weight: 600; font-size: 12.5px; }
+
+      .title-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+      .title-actions .btn-primary { flex: 1 1 200px; max-width: none; }
+      .title-actions .btn-ghost { flex: 0 0 auto; padding: 0 20px; min-height: 56px; }
+
+      .btn {
+        position: relative;
+        appearance: none;
+        border: 0;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 54px;
+        padding: 0 24px;
+        border-radius: 18px;
+        font-size: 16.5px;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+        transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .btn:active { transform: scale(0.975); }
+      .btn-primary {
+        background: linear-gradient(180deg, #ff9a90 0%, #ff6688 100%);
+        color: #4a1022;
+        box-shadow: 0 12px 26px rgba(255, 102, 136, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+        width: 100%;
+        max-width: 320px;
+      }
+      .btn-primary:hover { filter: brightness(1.04); }
+      .btn-primary svg { width: 20px; height: 20px; }
+      .btn-ghost {
+        background: rgba(255, 255, 255, 0.76);
+        border: 1.5px solid rgba(43, 33, 71, 0.14);
+        color: var(--ink);
+      }
+      .btn-ghost:hover { background: #fffdf9; border-color: rgba(43, 33, 71, 0.26); }
+      .btn-text { background: transparent; color: var(--ink-soft); min-height: 44px; padding: 0 14px; font-size: 14.5px; font-weight: 700; }
+      .btn-text:hover { color: var(--ink); }
+
+      .btn-pulse::after {
+        content: "";
+        position: absolute;
+        inset: -3px;
+        border-radius: 21px;
+        border: 2.5px solid rgba(255, 190, 60, 0.92);
+        pointer-events: none;
+        animation: btn-pulse 1.9s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+      }
+      @keyframes btn-pulse {
+        0% { transform: scale(1); opacity: 0.9; }
+        65% { transform: scale(1.08, 1.16); opacity: 0; }
+        100% { transform: scale(1.08, 1.16); opacity: 0; }
+      }
+
+      .key-hint { margin: 9px 0 0; font-size: 12.5px; color: var(--ink-soft); font-weight: 600; }
+
+      .updates-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin: 6px 0 0 2px;
+        padding: 6px 10px;
+        min-height: 36px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: var(--ink-soft);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: underline;
+        text-decoration-color: rgba(93, 84, 121, 0.45);
+        text-underline-offset: 4px;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+      .updates-link:hover { color: var(--ink); background: rgba(43, 33, 71, 0.06); }
+      .updates-link:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
+
+      /* center overlays */
+      .center-overlay {
+        z-index: 30;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(43, 33, 71, 0.38);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        overflow-y: auto;
+      }
+      .panel {
+        width: min(100%, 440px);
+        background: linear-gradient(180deg, #fffbf4 0%, #fbf1e2 100%);
+        border: 1px solid rgba(43, 33, 71, 0.12);
+        border-radius: 28px;
+        padding: 24px 22px 20px;
+        text-align: center;
+        box-shadow: 0 26px 70px rgba(35, 22, 65, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+        color: var(--ink);
+        max-height: calc(100vh - 24px);
+        max-height: calc(100dvh - 24px);
+        overflow-y: auto;
+      }
+      .panel .eyebrow { margin-bottom: 8px; }
+      .panel h2 { margin: 4px 0 6px; font-size: clamp(26px, 6vw, 34px); font-weight: 900; letter-spacing: -0.03em; color: var(--ink); }
+      .panel-desc { margin: 0 0 14px; color: var(--ink-soft); font-size: 14px; font-weight: 600; }
+
+      .panel .btn-row { display: grid; gap: 9px; }
+      .panel .btn { width: 100%; max-width: none; }
+      .panel .btn-ghost, .panel .btn-text { min-height: 48px; font-size: 15px; }
+
+      .stars { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 4px 0 8px; min-height: 54px; }
+      .star-icon { width: 42px; height: 42px; fill: rgba(43, 33, 71, 0.14); }
+      .star-icon:nth-child(2) { width: 54px; height: 54px; }
+      .star-icon.filled { fill: #ffb52e; filter: drop-shadow(0 4px 8px rgba(255, 170, 40, 0.35)); animation: star-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+      @keyframes star-pop {
+        0% { transform: scale(0.3) rotate(-20deg); opacity: 0; }
+        100% { transform: scale(1) rotate(0); opacity: 1; }
+      }
+
+      .result-score { display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 2px 0 12px; }
+      .result-score strong {
+        font-size: clamp(42px, 11vw, 56px);
+        line-height: 1.02;
+        font-weight: 900;
+        letter-spacing: -0.03em;
+        color: var(--coral-deep);
+        font-variant-numeric: tabular-nums;
+        text-shadow: 0 2px 0 rgba(255, 255, 255, 0.7);
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: linear-gradient(180deg, #ffe3a1, #ffc95c);
+        color: #5a3500;
+        font-size: 12.5px;
+        font-weight: 900;
+        box-shadow: 0 6px 16px rgba(255, 170, 40, 0.3);
+      }
+      .result-best { font-size: 13px; color: var(--ink-soft); font-weight: 600; }
+      .result-best b { color: var(--ink); font-weight: 800; }
+
+      .stats-grid { display: grid; gap: 8px; margin: 0 0 12px; }
+      .stats-3 { grid-template-columns: repeat(3, 1fr); }
+      .stats-grid > div {
+        background: rgba(43, 33, 71, 0.045);
+        border: 1px solid rgba(43, 33, 71, 0.08);
+        border-radius: 15px;
+        padding: 8px 5px 9px;
+      }
+      .stats-grid dt { font-size: 11px; font-weight: 800; color: var(--ink-dim); margin-bottom: 3px; white-space: nowrap; }
+      .stats-grid dd { margin: 0; font-size: 15.5px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+      .found-box { text-align: left; margin: 0 0 14px; }
+      .found-title { margin: 0 0 6px; font-size: 12px; font-weight: 800; color: var(--ink-soft); letter-spacing: 0.02em; }
+      .found-title span { color: var(--ink-dim); font-weight: 700; }
+      .found-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        max-height: 112px;
+        overflow-y: auto;
+        padding: 2px;
+        background: rgba(43, 33, 71, 0.035);
+        border: 1px solid rgba(43, 33, 71, 0.07);
+        border-radius: 14px;
+        padding: 8px;
+        min-height: 44px;
+        align-content: flex-start;
+      }
+      .word-chip {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 4px;
+        background: #fffdf8;
+        border: 1px solid rgba(43, 33, 71, 0.1);
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .word-chip small { font-size: 10.5px; font-weight: 800; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+      .word-chip.gold { background: #fff4d4; border-color: rgba(230, 160, 40, 0.4); color: #7a4b00; }
+      .word-chip.gold small { color: #b46700; }
+      .word-chip.long { border-color: rgba(56, 207, 174, 0.5); }
+      .empty-words { font-size: 12.5px; color: var(--ink-dim); font-weight: 600; padding: 4px; }
+
+      .wordbook-panel { width: min(100%, 480px); text-align: left; }
+      .wordbook-panel .eyebrow { align-self: flex-start; }
+      .wordbook-list { max-height: min(52vh, 380px); margin: 0 0 14px; }
+      .wordbook-list .word-chip { font-size: 14px; padding: 5px 12px; }
+
+      /* update history modal */
+      .updates-panel { text-align: left; }
+      .updates-panel .eyebrow { align-self: flex-start; }
+      .updates-panel h2 { margin-top: 2px; }
+      .updates-scroll { overflow-y: auto; min-height: 0; margin: 12px 0 16px; padding-right: 4px; overscroll-behavior: contain; }
+      .updates-scroll:focus-visible { outline: 3px solid var(--sky); outline-offset: 4px; border-radius: 10px; }
+      .updates-entry { padding: 12px 14px; border-radius: 16px; background: rgba(43, 33, 71, 0.04); border: 1px solid rgba(43, 33, 71, 0.08); }
+      .updates-entry + .updates-entry { margin-top: 10px; }
+      .updates-entry time { display: block; font-size: 12px; font-weight: 900; letter-spacing: 0.05em; color: #c67900; margin-bottom: 6px; }
+      .updates-entry h3 { margin: 0 0 6px; font-size: 15px; font-weight: 900; color: var(--ink); }
+      .updates-entry ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; color: var(--ink-soft); font-size: 13px; line-height: 1.5; font-weight: 600; }
+      .updates-entry li::marker { color: var(--coral); }
+
+      /* short landscape screens */
+      @media (max-height: 580px) and (orientation: landscape) and (min-width: 640px) {
+        .hud-top { gap: 6px; padding-top: calc(6px + env(safe-area-inset-top)); }
+        .hud-card { padding: 5px 11px 6px; border-radius: 14px; }
+        .hud-card strong { font-size: 21px; }
+        .hud-sub { font-size: 10px; max-width: 150px; }
+        .score-card { min-width: 104px; }
+        .timer-card { min-width: 134px; }
+        .timer-track { display: none; }
+        .icon-btn { width: 38px; height: 38px; }
+        .icon-btn svg { width: 18px; height: 18px; }
+        .play-area {
+          grid-template-areas: "board top" "board controls";
+          grid-template-columns: min(72vh, 300px) 226px;
+          grid-template-rows: auto auto;
+          align-content: center;
+          justify-content: center;
+          column-gap: 16px;
+          row-gap: 12px;
+          padding: calc(66px + env(safe-area-inset-top)) 12px 10px;
+        }
+        .play-top { align-self: end; }
+        .play-controls { align-self: start; }
+        .word-bar { min-height: 42px; padding: 5px 10px; }
+        .tool-btn { min-height: 44px; padding: 0 13px; font-size: 13.5px; }
+        .tool-key { display: none; }
+      }
+
+      @media (min-width: 700px) and (max-height: 560px) and (orientation: landscape) {
+        .title-overlay {
+          align-items: center;
+          justify-content: flex-start;
+          padding: 10px 20px calc(10px + env(safe-area-inset-bottom)) clamp(28px, 4.5vw, 60px);
+          background: linear-gradient(90deg, rgba(255, 246, 231, 0.97) 0%, rgba(255, 246, 231, 0.94) 40%, rgba(255, 246, 231, 0.25) 54%, rgba(255, 246, 231, 0) 68%);
+        }
+        .title-card { width: min(46vw, 440px); }
+        .title-card h1 { font-size: clamp(34px, 8.4vh, 48px); }
+        .title-card .howto .howto-sub { display: none; }
+        .title-card .key-hint { display: none; }
+        .title-actions .btn { min-height: 44px; font-size: 15px; }
+      }
+
+      /* ---------- Responsive & motion ---------- */
+      @media (max-width: 520px) {
+        .hud-top {
+          gap: 6px;
+          padding-left: calc(10px + env(safe-area-inset-left));
+          padding-right: calc(10px + env(safe-area-inset-right));
+        }
+        .hud-card { padding: 7px 11px 8px; border-radius: 15px; }
+        .score-card { min-width: 0; }
+        .timer-card { min-width: 132px; }
+        .hud-sub { font-size: 10.5px; max-width: 118px; }
+        .icon-btn { width: 42px; height: 42px; }
+        .hud-actions { gap: 6px; }
+        .play-area { padding-top: calc(88px + env(safe-area-inset-top)); gap: 9px; }
+        .word-bar { min-height: 42px; border-radius: 14px; }
+        .tool-btn { min-height: 46px; font-size: 14px; padding: 0 15px; }
+        .tool-key { display: none; }
+        .title-card .howto { gap: 8px; margin-bottom: 13px; }
+        .howto strong { font-size: 13.5px; }
+        .howto .howto-sub { font-size: 12px; }
+        .tagline { margin-bottom: 13px; }
+      }
+
+      @media (max-height: 720px) and (max-width: 859px) {
+        .title-overlay { padding-top: 8px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+        .title-card h1 { font-size: clamp(38px, 10.5vw, 54px); }
+        .tagline { margin: 5px 0 10px; font-size: 14.5px; }
+        .howto { gap: 6px; margin-bottom: 10px; }
+        .howto-icon { width: 32px; height: 32px; border-radius: 10px; }
+        .howto .howto-sub { display: none; }
+        .progress-line { margin-bottom: 10px; }
+        .key-hint { display: none; }
+        .title-actions .btn { min-height: 48px; font-size: 15.5px; border-radius: 15px; }
+        .panel { padding: 18px 16px 16px; }
+        .star-icon { width: 36px; height: 36px; }
+        .star-icon:nth-child(2) { width: 44px; height: 44px; }
+      }
+
+      @media (max-height: 640px) {
+        .title-overlay { padding-top: 6px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+        .eyebrow { margin-bottom: 5px; padding: 4px 10px; font-size: 11px; }
+        .title-card h1 { font-size: clamp(32px, 9.2vh, 46px); }
+        .tagline { margin: 4px 0 8px; font-size: 13.5px; }
+        .howto { gap: 5px; margin-bottom: 8px; }
+        .howto-icon { width: 28px; height: 28px; border-radius: 9px; }
+        .howto-icon svg { width: 16px; height: 16px; }
+        .howto strong { font-size: 12.5px; }
+        .howto .howto-sub { display: none; }
+        .progress-line { margin-bottom: 8px; font-size: 12.5px; }
+        .key-hint { display: none; }
+        .updates-link { min-height: 30px; padding: 4px 8px; font-size: 12px; margin-top: 2px; }
+        .title-actions .btn { min-height: 44px; font-size: 15px; border-radius: 14px; }
+        .panel { padding: 16px 14px 14px; }
+        .panel h2 { font-size: 25px; }
+        .panel-desc { margin-bottom: 9px; font-size: 13px; }
+        .stars { margin: 0 0 6px; min-height: 42px; }
+        .star-icon { width: 32px; height: 32px; }
+        .star-icon:nth-child(2) { width: 40px; height: 40px; }
+        .result-score { margin-bottom: 8px; }
+        .stats-grid { margin-bottom: 8px; }
+        .stats-grid > div { padding: 6px 4px 7px; }
+        .stats-grid dd { font-size: 14px; }
+        .found-box { margin-bottom: 10px; }
+        .found-list { max-height: 72px; padding: 6px; }
+        .btn { min-height: 46px; }
+        .panel .btn-ghost, .panel .btn-text { min-height: 42px; font-size: 14px; }
+      }
+
+      @media (hover: none) and (pointer: coarse) {
+        .key-hint { display: none; }
+        .tool-key { display: none; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .btn-pulse::after { animation: none; opacity: 0.55; transform: scale(1.035); }
+        .star-icon.filled { animation: none; }
+        .timer-card.low { animation: none; }
+        .level-banner, .hud, .word-bar { transition-duration: 0.01ms; }
+      }
+    </style>
+  </head>
+  <body data-scene="title">
+    <canvas id="game" aria-label="낱말 블록 팡팡 게임 화면"></canvas>
+
+    <div id="hud" class="hud" aria-hidden="true">
+      <div class="hud-top">
+        <div class="hud-card score-card">
+          <div class="score-head">
+            <span class="hud-label">점수</span>
+            <span id="combo-pill" class="combo-pill" hidden>콤보 ×2</span>
+          </div>
+          <strong id="score">0</strong>
+          <span class="hud-sub" id="word-count">찾은 낱말 0개</span>
+        </div>
+        <div class="hud-card timer-card" id="timer-card">
+          <span class="hud-label">남은 시간</span>
+          <strong id="timer">1:00</strong>
+          <div class="timer-track" aria-hidden="true"><div id="timer-fill" class="timer-fill"></div></div>
+          <span class="hud-sub theme-chip" id="theme-chip">오늘의 주제 · 자연</span>
+        </div>
+        <div class="hud-actions">
+          <button id="mute-btn" class="icon-btn" type="button" aria-label="소리 끄기" aria-pressed="false">
+            <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor" stroke="none" />
+              <path d="M16.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M19 6a8.5 8.5 0 0 1 0 12" />
+            </svg>
+            <svg id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor" stroke="none" />
+              <path d="M16.5 9.5l5 5" />
+              <path d="M21.5 9.5l-5 5" />
+            </svg>
+          </button>
+          <button id="pause-btn" class="icon-btn" type="button" aria-label="일시정지">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="5" width="4.5" height="14" rx="1.6" />
+              <rect x="13.5" y="5" width="4.5" height="14" rx="1.6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="play-area">
+        <div class="play-top">
+          <div id="word-bar" class="word-bar placeholder" aria-live="polite">
+            <span id="word-text" class="word-text">글자를 이어 보세요</span>
+            <span id="word-score" class="word-score" hidden></span>
+          </div>
+        </div>
+        <div id="board-slot" class="board-slot" tabindex="0" role="application" aria-label="5 곱하기 5 글자판. 이웃한 글자를 이어 낱말을 만드세요."></div>
+        <div class="play-controls">
+          <button id="hint-btn" class="tool-btn" type="button" aria-label="힌트 보기">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18h6" /><path d="M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2h5c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z" />
+            </svg>
+            <span class="tool-label">힌트</span>
+            <span id="hint-count" class="tool-count">3</span>
+            <kbd class="tool-key" aria-hidden="true">H</kbd>
+          </button>
+          <button id="shuffle-btn" class="tool-btn" type="button" aria-label="글자판 섞기">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7h3.5c1.2 0 2.2.5 3 1.5l4 6c.8 1 1.8 1.5 3 1.5H20" /><path d="M17 13l3 3-3 3" /><path d="M4 17h3.5c1.2 0 2.2-.5 3-1.5" /><path d="M15.5 7H20" /><path d="M17 4l3 3-3 3" />
+            </svg>
+            <span class="tool-label">섞기</span>
+            <span id="shuffle-count" class="tool-count">1</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <section id="title-screen" class="overlay title-overlay" aria-labelledby="game-title">
+      <div class="title-card">
+        <p class="eyebrow">한글 음절 어휘 퍼즐</p>
+        <h1 id="game-title">낱말 블록 <span class="pop">팡팡</span></h1>
+        <p class="tagline">이어 붙이고, 팡 터뜨려요!</p>
+        <ul class="howto">
+          <li>
+            <span class="howto-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2.4" /><circle cx="12" cy="11" r="2.4" /><circle cx="18" cy="6" r="2.4" /><path d="M7.7 16.2l2.6-3.4" /><path d="M13.8 9.3l2.5-2" /></svg>
+            </span>
+            <div><strong>이웃한 글자 블록을 손가락으로 이어요</strong><span class="howto-sub">가로·세로·대각선 모두 좋아요</span></div>
+          </li>
+          <li>
+            <span class="howto-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.2 6.1 6.3 2.2-6.3 2.2L12 19.1l-2.2-6.1-6.3-2.2 6.3-2.2L12 2.5Z" /><circle cx="19" cy="18.5" r="1.6" /></svg>
+            </span>
+            <div><strong>낱말이 완성되면 손을 떼어 팡 터뜨려요</strong><span class="howto-sub">길고 어려운 낱말일수록 점수가 커요</span></div>
+          </li>
+          <li>
+            <span class="howto-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.5" /><path d="M12 9v4l2.6 1.8" /><path d="M9 2.8h6" /></svg>
+            </span>
+            <div><strong>60초 동안 최고 점수에 도전해요</strong><span class="howto-sub">오늘의 주제 낱말은 황금 보너스!</span></div>
+          </li>
+        </ul>
+        <p class="progress-line">
+          <span class="progress-label">최고 기록</span>
+          <strong id="title-best">아직 기록이 없어요</strong>
+          <span class="progress-sub" id="title-collected">모은 낱말 0개</span>
+        </p>
+        <div class="title-actions">
+          <button id="start-btn" class="btn btn-primary btn-pulse" type="button">
+            <span id="start-label">낱말 찾기 시작</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </button>
+          <button id="wordbook-btn" class="btn btn-ghost" type="button">찾은 낱말</button>
+        </div>
+        <p class="key-hint">Enter · Space로 시작할 수 있어요</p>
+        <div><button id="updates-btn" class="updates-link" type="button">업데이트 내역</button></div>
+      </div>
+    </section>
+
+    <section id="pause-screen" class="overlay center-overlay" aria-labelledby="pause-title" hidden>
+      <div class="panel" role="dialog" aria-modal="true">
+        <p class="eyebrow">잠시 멈춤</p>
+        <h2 id="pause-title">일시정지</h2>
+        <p class="panel-desc">숨을 고르는 중…</p>
+        <div class="btn-row">
+          <button id="resume-btn" class="btn btn-primary btn-pulse" type="button">계속하기</button>
+          <button id="restart-pause-btn" class="btn btn-ghost" type="button">다시 시작</button>
+          <button id="quit-pause-btn" class="btn btn-text" type="button">처음으로</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="results-screen" class="overlay center-overlay" aria-labelledby="results-title" hidden>
+      <div class="panel results-panel" role="dialog" aria-modal="true">
+        <p class="eyebrow" id="results-eyebrow">한 판 완료!</p>
+        <h2 id="results-title">낱말 실력 발휘!</h2>
+        <div class="stars" id="result-stars" role="img" aria-label="별 0개">
+          <svg class="star-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5 6.1 20.6l1.2-6.5L2.5 9.5l6.6-.9 2.9-6Z" /></svg>
+          <svg class="star-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5 6.1 20.6l1.2-6.5L2.5 9.5l6.6-.9 2.9-6Z" /></svg>
+          <svg class="star-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5 6.1 20.6l1.2-6.5L2.5 9.5l6.6-.9 2.9-6Z" /></svg>
+        </div>
+        <div class="result-score">
+          <span class="hud-label">이번 판 점수</span>
+          <strong id="final-score">0</strong>
+          <span id="record-badge" class="badge" hidden>새 최고 기록!</span>
+          <span class="result-best">최고 기록 <b id="final-best">0</b>점</span>
+        </div>
+        <dl class="stats-grid stats-3">
+          <div><dt>찾은 낱말</dt><dd id="stat-words">0개</dd></div>
+          <div><dt>최대 콤보</dt><dd id="stat-combo">×0</dd></div>
+          <div><dt>오늘의 주제</dt><dd id="stat-theme">자연</dd></div>
+        </dl>
+        <div class="found-box">
+          <p class="found-title">이번 판에서 찾은 낱말 <span id="found-count"></span></p>
+          <div id="found-list" class="found-list"></div>
+        </div>
+        <div class="btn-row">
+          <button id="again-btn" class="btn btn-primary btn-pulse" type="button">한 판 더</button>
+          <button id="home-btn" class="btn btn-ghost" type="button">처음으로</button>
+        </div>
+        <p class="key-hint">Enter로 한 판 더</p>
+      </div>
+    </section>
+
+    <section id="wordbook-screen" class="overlay center-overlay" aria-labelledby="wordbook-title" hidden>
+      <div class="panel wordbook-panel" role="dialog" aria-modal="true">
+        <p class="eyebrow">나의 낱말 수첩</p>
+        <h2 id="wordbook-title">찾은 낱말</h2>
+        <p class="panel-desc" id="wordbook-desc">지금까지 찾은 낱말을 모아 두었어요.</p>
+        <div id="wordbook-list" class="found-list wordbook-list"></div>
+        <button id="wordbook-close-btn" class="btn btn-ghost" type="button">닫기</button>
+      </div>
+    </section>
+
+    <section id="updates-screen" class="overlay center-overlay" aria-labelledby="updates-title" hidden>
+      <div class="panel updates-panel" role="dialog" aria-modal="true">
+        <p class="eyebrow">기록</p>
+        <h2 id="updates-title">업데이트 내역</h2>
+        <div class="updates-scroll" tabindex="0">
+          <article class="updates-entry">
+            <time datetime="2026-12-18">2026-12-18</time>
+            <h3>낱말 블록 팡팡 첫 제작</h3>
+            <ul>
+              <li>이웃한 한글 음절 블록을 이어 낱말을 만들면 팡 터지는 어휘 퍼즐 게임을 만들었습니다.</li>
+              <li>2~4음절 낱말 770여 개 사전, 오늘의 주제 황금 낱말 보너스, 콤보·힌트·섞기·60초 도전을 넣었습니다.</li>
+              <li>찾은 낱말 수첩, 별점·최고 기록 저장, 모바일 터치·키보드 조작, 합성 사운드를 지원합니다.</li>
+            </ul>
+          </article>
+        </div>
+        <button id="updates-close-btn" class="btn btn-primary" type="button">닫기</button>
+      </div>
+    </section>
+
+    <div id="live-region" class="sr-only" aria-live="polite"></div>
+
+    <script type="module" src="game.js"></script>
+  </body>
+</html>
